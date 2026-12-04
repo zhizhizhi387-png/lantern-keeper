@@ -1,0 +1,72 @@
+# 每次把新版本存進 main，GitHub 就自動把遊戲打包成網頁版並發佈到試玩網址。
+name: 發佈網頁試玩版
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: 4.7.2
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 快取 Godot
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/godot
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}-web
+
+      - name: 下載 Godot 與網頁匯出範本
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          set -e
+          V=${GODOT_VERSION}
+          mkdir -p ~/godot
+          curl -sSL -o /tmp/godot.zip https://github.com/godotengine/godot/releases/download/${V}-stable/Godot_v${V}-stable_linux.x86_64.zip
+          unzip -q /tmp/godot.zip -d ~/godot
+          mv ~/godot/Godot_v${V}-stable_linux.x86_64 ~/godot/godot
+          curl -sSL -o /tmp/templates.tpz https://github.com/godotengine/godot/releases/download/${V}-stable/Godot_v${V}-stable_export_templates.tpz
+          D=~/.local/share/godot/export_templates/${V}.stable
+          mkdir -p "$D"
+          unzip -qj /tmp/templates.tpz templates/web_nothreads_release.zip templates/web_nothreads_debug.zip templates/version.txt -d "$D"
+          rm /tmp/templates.tpz
+
+      - name: 匯入資源
+        run: ~/godot/godot --headless --path . --import || true
+
+      - name: 匯出網頁版
+        run: |
+          mkdir -p build/web
+          ~/godot/godot --headless --path . --export-release "Web" build/web/index.html
+          test -f build/web/index.wasm
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
