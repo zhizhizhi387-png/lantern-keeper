@@ -13,6 +13,7 @@ boot_splash/show_image=false
 [autoload]
 
 InputSetup="*res://scripts/autoload/input_setup.gd"
+Fx="*res://scripts/autoload/fx.gd"
 
 [display]
 

@@ -25,6 +25,18 @@ const PLATFORMS := [
 ## 檢查點（掉下去會回到最近踩過的）
 const CHECKPOINTS := [0.0, 23.0, 50.0, 77.0]
 const LIGHTHOUSE_X := 92.0
+## 敵人：[種類, x, y]（y 只對飛行的霧螢有用）
+const ENEMIES := [
+	["crab", 10.0, 0.0],
+	["wisp", 19.5, 3.2],
+	["crab", 30.0, 0.0],
+	["crab", 40.0, 1.4],
+	["wisp", 55.0, 4.5],
+	["crab", 58.0, 0.0],
+	["wisp", 67.5, 5.0],
+	["crab", 81.0, 0.0],
+	["wisp", 85.0, 3.5],
+]
 const DEPTH := 4.0
 
 var _rng := RandomNumberGenerator.new()
@@ -46,11 +58,23 @@ func _ready() -> void:
 	_background()
 	_foreground()
 	_lighthouse(LIGHTHOUSE_X)
+	spawn_enemies()
 
 
 func _process(delta: float) -> void:
 	if _lit and _beam:
 		_beam.rotation.y += delta * 0.9
+
+
+## 重新放置所有敵人（主角倒下重來時呼叫）
+func spawn_enemies() -> void:
+	for e in get_tree().get_nodes_in_group(&"enemies"):
+		e.queue_free()
+	for d in ENEMIES:
+		var e: Enemy = FogCrab.new() if d[0] == "crab" else FogWisp.new()
+		e.add_to_group(&"enemies")
+		e.position = Vector3(d[1], (d[2] if d[0] == "wisp" else _ground_top(d[1]) + 0.05), 0)
+		add_child(e)
 
 
 # ---------- 地形 ----------

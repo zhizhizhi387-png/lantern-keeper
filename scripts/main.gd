@@ -36,6 +36,10 @@ func _ready() -> void:
 	player.jumped.connect(_on_player_jumped)
 	player.landed.connect(_on_player_landed)
 	player.fell_out.connect(_on_player_fell)
+	player.died.connect(_on_player_died)
+	player.health.changed.connect(hud.set_health)
+	hud.set_health(player.health.hp, player.health.max_hp)
+	Fx.shake_requested.connect(camera.shake)
 	level.checkpoint_reached.connect(func(p: Vector3) -> void: player.respawn_point = p)
 	level.lighthouse_lit.connect(_on_lighthouse_lit)
 
@@ -136,6 +140,16 @@ func _on_player_fell() -> void:
 	camera.call_deferred(&"snap")
 
 
+func _on_player_died() -> void:
+	hud.show_death()
+	await get_tree().create_timer(1.8).timeout
+	hud.flash_fade(0.8)
+	await get_tree().create_timer(0.25).timeout
+	player.revive(player.respawn_point)
+	level.spawn_enemies()
+	camera.snap()
+
+
 func _on_lighthouse_lit() -> void:
 	camera.shake(0.25)
-	hud.show_banner("點亮了第一座燈塔！", "第 2 階段試玩到此結束，謝謝遊玩")
+	hud.show_banner("點亮了第一座燈塔！", "第 3 階段試玩到此結束，謝謝遊玩")

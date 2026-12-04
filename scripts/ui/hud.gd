@@ -5,6 +5,8 @@ extends CanvasLayer
 const BOLD := preload("res://assets/fonts/NotoSansTC-ExtraBold.ttf")
 
 var touch: TouchControls
+var health_bar: HealthBar
+var _hurt_vignette: ColorRect
 var _hint: Label
 var _title: Control
 var _fade: ColorRect
@@ -22,12 +24,23 @@ func _ready() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
 
+	_hurt_vignette = ColorRect.new()
+	_hurt_vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_hurt_vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hurt_vignette.color = Color(0.8, 0.12, 0.1, 0.0)
+	root.add_child(_hurt_vignette)
+
 	touch = TouchControls.new()
 	root.add_child(touch)
 
+	health_bar = HealthBar.new()
+	health_bar.position = Vector2(20, 16)
+	health_bar.size = Vector2(300, 60)
+	root.add_child(health_bar)
+
 	_hint = _label(22)
 	_hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	_hint.offset_top = -70
+	_hint.offset_top = -100
 	_hint.offset_bottom = -30
 	_hint.offset_left = -400
 	_hint.offset_right = 400
@@ -141,9 +154,9 @@ func _refresh_mode() -> void:
 	if start:
 		start.text = "輕觸畫面開始" if is_touch else "按任意鍵或點擊開始"
 	if is_touch:
-		_hint.text = "左半邊拖曳移動　·　右下按鈕跳躍（按久跳更高）"
+		_hint.text = "左半邊拖曳移動　·　右邊按鈕：跳、攻擊、重擊、閃避"
 	else:
-		_hint.text = "A / D 或 ← → 移動　·　空白鍵跳躍（按久跳更高）"
+		_hint.text = "A/D 移動　空白鍵 跳　J 或滑鼠左鍵 攻擊（連按三連擊）\nK 或滑鼠右鍵 重擊　Shift 閃避（翻滾時不會受傷）"
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -182,13 +195,29 @@ func _process(delta: float) -> void:
 	if not _started:
 		return
 	_hint_timer += delta
-	if _hint_timer > 9.0 and _hint.modulate.a > 0.99:
+	if _hint_timer > 16.0 and _hint.modulate.a > 0.99:
 		create_tween().tween_property(_hint, "modulate:a", 0.0, 1.2)
 
 
-func flash_fade() -> void:
+func flash_fade(hold := 0.1) -> void:
 	_fade.modulate.a = 1.0
-	create_tween().tween_property(_fade, "modulate:a", 0.0, 0.6).set_delay(0.1)
+	create_tween().tween_property(_fade, "modulate:a", 0.0, 0.6).set_delay(hold)
+
+
+func set_health(hp: int, max_hp: int) -> void:
+	if hp < health_bar.hp:
+		_hurt_vignette.color.a = 0.28
+		create_tween().tween_property(_hurt_vignette, "color:a", 0.0, 0.4)
+	health_bar.set_value(hp, max_hp)
+
+
+func show_death() -> void:
+	_banner_title.text = "燈火熄滅了……"
+	_banner_sub.text = "回到最近的燈柱重新出發"
+	var tw := create_tween()
+	tw.tween_property(_banner, "modulate:a", 1.0, 0.5)
+	tw.tween_interval(1.6)
+	tw.tween_property(_banner, "modulate:a", 0.0, 0.5)
 
 
 func show_banner(title: String, sub: String) -> void:

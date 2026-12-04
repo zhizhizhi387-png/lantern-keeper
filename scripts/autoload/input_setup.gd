@@ -7,6 +7,9 @@ const ACTIONS := {
 	&"move_right": [KEY_D, KEY_RIGHT],
 	&"jump": [KEY_SPACE, KEY_W, KEY_UP],
 	&"pause": [KEY_ESCAPE],
+	&"attack": [KEY_J],
+	&"heavy": [KEY_K],
+	&"dodge": [KEY_SHIFT, KEY_L],
 }
 
 ## 玩家最近一次使用的是觸控還是鍵盤（介面提示會跟著切換）。
@@ -27,6 +30,11 @@ func _ready() -> void:
 	_add_joy(&"move_right", JOY_BUTTON_DPAD_RIGHT)
 	_add_joy(&"jump", JOY_BUTTON_A)
 	_add_joy(&"pause", JOY_BUTTON_START)
+	_add_joy(&"attack", JOY_BUTTON_X)
+	_add_joy(&"heavy", JOY_BUTTON_Y)
+	_add_joy(&"dodge", JOY_BUTTON_B)
+	_add_mouse(&"attack", MOUSE_BUTTON_LEFT)
+	_add_mouse(&"heavy", MOUSE_BUTTON_RIGHT)
 	_add_axis(&"move_left", JOY_AXIS_LEFT_X, -1.0)
 	_add_axis(&"move_right", JOY_AXIS_LEFT_X, 1.0)
 	is_touch = OS.has_feature("web_android") or OS.has_feature("web_ios") or OS.has_feature("mobile")
@@ -34,6 +42,12 @@ func _ready() -> void:
 
 func _add_joy(action: StringName, button: JoyButton) -> void:
 	var ev := InputEventJoypadButton.new()
+	ev.button_index = button
+	InputMap.action_add_event(action, ev)
+
+
+func _add_mouse(action: StringName, button: MouseButton) -> void:
+	var ev := InputEventMouseButton.new()
 	ev.button_index = button
 	InputMap.action_add_event(action, ev)
 

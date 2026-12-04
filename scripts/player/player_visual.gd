@@ -20,6 +20,17 @@ var lantern_light: OmniLight3D
 
 const FACE_ANGLE := 55.0  ## 斜側面的角度（越大越正面）
 
+# 動作覆蓋：攻擊、閃避等會暫時接管手臂與身體
+enum Act { NONE, SWING, HEAVY, DODGE, DEAD }
+var _act := Act.NONE
+var _act_t := 0.0
+var _act_len := 0.0
+var _swing_from := 0.0
+var _swing_to := 0.0
+var _heavy_windup := 0.0
+var _blink := 0.0
+var _light_base := 2.2
+
 
 func _ready() -> void:
 	_build()
@@ -188,13 +199,14 @@ func update_pose(delta: float, vel: Vector3, facing: float, on_floor: bool, max_
 	_lantern_swing = clampf(_lantern_swing + _lantern_vel * delta, -0.8, 0.8)
 	_arm_lantern.rotation.z = _lantern_swing + speed_ratio * 0.25
 	_lantern.rotation.z = -_lantern_swing * 0.6
+	_update_action(delta)
 
 	# 圍巾尾巴隨速度飄
 	_scarf_tail.rotation.z = lerpf(_scarf_tail.rotation.z, -0.2 - speed_ratio * 0.5 + clampf(vel.y * 0.04, -0.4, 0.4), 8.0 * delta)
 	_scarf_tail.rotation.y = sin(Time.get_ticks_msec() * 0.008) * 0.25 * (0.3 + speed_ratio)
 
 	# 燈火微微閃爍
-	lantern_light.light_energy = 2.2 + sin(Time.get_ticks_msec() * 0.011) * 0.08 + sin(Time.get_ticks_msec() * 0.027) * 0.05
+	lantern_light.light_energy = _light_base + sin(Time.get_ticks_msec() * 0.011) * 0.08 + sin(Time.get_ticks_msec() * 0.027) * 0.05
 
 
 func on_jump() -> void:
@@ -206,3 +218,99 @@ func on_land(impact: float) -> void:
 	var k := clampf(impact / 20.0, 0.15, 0.45)
 	_squash = Vector3(1.0 + k, 1.0 - k, 1.0 + k)
 	_lantern_vel -= impact * 0.25
+
+
+func _update_action(delta: float) -> void:
+	# 受傷閃爍
+	if _blink > 0.0:
+		_blink -= delta
+		visible = _blink <= 0.0 or int(_blink * 16.0) % 2 == 0
+	if _act == Act.NONE:
+		return
+	_act_t += delta
+	var t := clampf(_act_t / maxf(_act_len, 0.001), 0.0, 1.0)
+	match _act:
+		Act.SWING:
+			var e := 1.0 - pow(1.0 - t, 3.0)
+			_arm_lantern.rotation.z = lerpf(_swing_from, _swing_to, e)
+			_body.rotation.z = lerpf(0.15, -0.25, e)
+			if _act_t >= _act_len + 0.12:
+				_act = Act.NONE
+		Act.HEAVY:
+			if _act_t < _heavy_windup:
+				var w := _act_t / _heavy_windup
+				_arm_lantern.rotation.z = lerpf(1.0, 3.4, w)
+				_body.rotation.z = lerpf(0.0, 0.35, w)
+				_light_base = lerpf(2.2, 4.5, w)
+			else:
+				var k := clampf((_act_t - _heavy_windup) / 0.12, 0.0, 1.0)
+				var e := 1.0 - pow(1.0 - k, 4.0)
+				_arm_lantern.rotation.z = lerpf(3.4, 0.1, e)
+				_body.rotation.z = lerpf(0.35, -0.45, e)
+				_light_base = lerpf(4.5, 2.2, k)
+			if _act_t >= _act_len:
+				_act = Act.NONE
+				_light_base = 2.2
+		Act.DODGE:
+			var ang := -TAU * (1.0 - pow(1.0 - t, 2.0))
+			var c := Vector3(0, 0.6, 0)
+			_body.rotation.z = ang
+			_body.position = c - c.rotated(Vector3.BACK, ang)
+			_body.scale = Vector3(0.85, 0.8, 0.85)
+			if t >= 1.0:
+				_act = Act.NONE
+				_body.rotation.z = 0.0
+				_body.position = Vector3.ZERO
+		Act.DEAD:
+			_body.rotation.z = lerpf(_body.rotation.z, 1.45, 6.0 * delta)
+			_body.position.y = lerpf(_body.position.y, -0.35, 6.0 * delta)
+			_light_base = lerpf(_light_base, 0.35, 3.0 * delta)
+
+
+func play_attack(step: int, length: float) -> void:
+	_act = Act.SWING
+	_act_t = 0.0
+	_act_len = length
+	match step:
+		0:
+			_swing_from = 2.6; _swing_to = 0.2
+		1:
+			_swing_from = -0.4; _swing_to = 2.5
+		2:
+			_swing_from = 3.1; _swing_to = -0.3
+			_squash = Vector3(1.15, 0.9, 1.15)
+		_:
+			_swing_from = 2.9; _swing_to = -0.6
+
+
+func play_heavy(windup: float, rest: float) -> void:
+	_act = Act.HEAVY
+	_act_t = 0.0
+	_heavy_windup = windup
+	_act_len = windup + rest
+
+
+func play_dodge(length: float) -> void:
+	_act = Act.DODGE
+	_act_t = 0.0
+	_act_len = length
+
+
+func play_hurt(length: float) -> void:
+	_act = Act.NONE
+	_blink = length
+	_squash = Vector3(0.8, 1.15, 0.8)
+
+
+func play_dead() -> void:
+	_act = Act.DEAD
+	_blink = 0.0
+	visible = true
+
+
+func play_revive() -> void:
+	_act = Act.NONE
+	_body.rotation.z = 0.0
+	_body.position = Vector3.ZERO
+	_light_base = 2.2
+	_blink = 1.0
